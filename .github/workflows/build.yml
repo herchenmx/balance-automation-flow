@@ -10,6 +10,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Upgrade git for SHA-256 support
+        run: |
+          sudo add-apt-repository ppa:git-core/ppa -y
+          sudo apt-get update -q
+          sudo apt-get install -y git
+          git --version
+
       - uses: actions/checkout@v4
         with:
           ref: main
