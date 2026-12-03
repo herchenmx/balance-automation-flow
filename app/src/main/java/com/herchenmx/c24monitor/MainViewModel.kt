@@ -1,0 +1,165 @@
+package com.herchenmx.c24monitor
+
+import android.app.Application
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.herchenmx.c24monitor.data.AppPreferences
+import com.herchenmx.c24monitor.data.YaxiRepository
+import com.herchenmx.c24monitor.worker.WorkScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class UiState(
+    val isAuthenticated: Boolean = false,
+    val balance: String? = null,
+    val lastSuccessfulPollMs: Long? = null,
+    val lastError: String = "",
+    val pollingEnabled: Boolean = false,
+    val intervalMinutes: Int = 60,
+    val phoneNumber: String = "",
+    val isLoading: Boolean = false,
+    val pendingAuthUrl: String? = null,
+    val toastMessage: String? = null,
+)
+
+private data class PrefsSnapshot(
+    val connectionData: String?,
+    val balance: String?,
+    val lastPollMs: Long?,
+    val lastError: String,
+    val pollingEnabled: Boolean,
+    val intervalMinutes: Int,
+    val phoneNumber: String,
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val prefs = AppPreferences(app)
+    private val repo = YaxiRepository(app)
+
+    private val _loading = MutableStateFlow(false)
+    private val _pendingAuthUrl = MutableStateFlow<String?>(null)
+    private val _toast = MutableStateFlow<String?>(null)
+
+    // Combine all DataStore flows into a single snapshot
+    private val prefsFlow = combine(
+        prefs.observe(AppPreferences.Keys.CONNECTION_DATA_B64),
+        prefs.observe(AppPreferences.Keys.LAST_BALANCE),
+        prefs.observe(AppPreferences.Keys.LAST_SUCCESSFUL_POLL_MS),
+        prefs.observeWithDefault(AppPreferences.Keys.LAST_ERROR, ""),
+        prefs.observeWithDefault(AppPreferences.Keys.POLLING_ENABLED, false),
+    ) { cd, bal, poll, err, enabled ->
+        // Will be merged with second combine below
+        listOf(cd, bal, poll, err, enabled)
+    }
+
+    private val settingsFlow = combine(
+        prefs.observeWithDefault(AppPreferences.Keys.POLL_INTERVAL_MINUTES, 60),
+        prefs.observeWithDefault(AppPreferences.Keys.PHONE_NUMBER, ""),
+    ) { interval, phone -> Pair(interval, phone) }
+
+    val uiState: StateFlow<UiState> = combine(
+        prefsFlow,
+        settingsFlow,
+        _loading,
+        _pendingAuthUrl,
+        _toast,
+    ) { prefsList, settings, loading, authUrl, toast ->
+        val connectionData = prefsList[0] as String?
+        val balance = prefsList[1] as String?
+        val lastPollMs = prefsList[2] as Long?
+        val lastError = prefsList[3] as String
+        val pollingEnabled = prefsList[4] as Boolean
+        val (interval, phone) = settings
+        UiState(
+            isAuthenticated = connectionData != null,
+            balance = balance,
+            lastSuccessfulPollMs = lastPollMs,
+            lastError = lastError,
+            pollingEnabled = pollingEnabled,
+            intervalMinutes = interval,
+            phoneNumber = phone,
+            isLoading = loading,
+            pendingAuthUrl = authUrl,
+            toastMessage = toast,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
+
+    fun startAuth() {
+        viewModelScope.launch {
+            _loading.value = true
+            try {
+                val url = repo.initiateAuth()
+                if (url.isEmpty()) {
+                    _toast.value = "Already connected"
+                } else {
+                    _pendingAuthUrl.value = url
+                }
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Auth start failed: ${e.message}")
+                _toast.value = "Failed to start auth: ${e.message?.take(80)}"
+            } finally {
+                _loading.value = false
+            }
+        }
+    }
+
+    fun handleAuthCallback(@Suppress("UNUSED_PARAMETER") uri: Uri) {
+        viewModelScope.launch {
+            _loading.value = true
+            _pendingAuthUrl.value = null
+            try {
+                repo.completeAuth()
+                _toast.value = "C24 connected"
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Auth complete failed: ${e.message}")
+                _toast.value = "Connection failed: ${e.message?.take(80)}"
+            } finally {
+                _loading.value = false
+            }
+        }
+    }
+
+    fun clearPendingAuthUrl() { _pendingAuthUrl.value = null }
+    fun clearToast() { _toast.value = null }
+
+    fun setPollingEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.set(AppPreferences.Keys.POLLING_ENABLED, enabled)
+            val interval = prefs.get(AppPreferences.Keys.POLL_INTERVAL_MINUTES) ?: 60
+            val ctx = getApplication<Application>()
+            if (enabled) WorkScheduler.schedule(ctx, interval) else WorkScheduler.cancel(ctx)
+        }
+    }
+
+    fun setInterval(minutes: Int) {
+        viewModelScope.launch {
+            prefs.set(AppPreferences.Keys.POLL_INTERVAL_MINUTES, minutes)
+            val enabled = prefs.get(AppPreferences.Keys.POLLING_ENABLED) ?: false
+            if (enabled) WorkScheduler.schedule(getApplication(), minutes)
+        }
+    }
+
+    fun setPhoneNumber(phone: String) {
+        viewModelScope.launch { prefs.set(AppPreferences.Keys.PHONE_NUMBER, phone) }
+    }
+
+    fun checkNow() {
+        WorkScheduler.runOnce(getApplication())
+        _toast.value = "Manual check queued"
+    }
+
+    fun disconnectC24() {
+        viewModelScope.launch {
+            WorkScheduler.cancel(getApplication())
+            prefs.clearAuth()
+            prefs.set(AppPreferences.Keys.POLLING_ENABLED, false)
+        }
+    }
+}
