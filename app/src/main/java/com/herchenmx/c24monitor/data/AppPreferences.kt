@@ -32,6 +32,8 @@ class AppPreferences(private val context: Context) {
         val PHONE_NUMBER = stringPreferencesKey("phone_number")
         val IBAN = stringPreferencesKey("iban")
         val POLLING_ENABLED = booleanPreferencesKey("polling_enabled")
+        val C24_MOBILE_NUMBER = stringPreferencesKey("c24_mobile_number")
+        val C24_PIN = stringPreferencesKey("c24_pin")
     }
 
     suspend fun <T> get(key: Preferences.Key<T>): T? =

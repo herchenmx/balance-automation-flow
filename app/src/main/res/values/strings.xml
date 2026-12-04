@@ -21,6 +21,8 @@
     <string name="label_settings">Settings</string>
     <string name="hint_phone">SMS recipient phone number</string>
     <string name="hint_iban">Your C24 IBAN (e.g. DE12 3456 …)</string>
+    <string name="hint_mobile">C24 Mobilnummer (login phone number)</string>
+    <string name="hint_pin">C24 PIN</string>
     <string name="interval_label">Poll every %d minutes</string>
     <string name="label_polling_enabled">Enable polling</string>
     <string name="btn_check_now">Check now</string>

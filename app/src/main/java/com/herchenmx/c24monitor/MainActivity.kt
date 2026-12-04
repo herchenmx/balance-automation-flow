@@ -130,6 +130,22 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        binding.mobileInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                viewModel.setMobileNumber(s?.toString().orEmpty())
+            }
+        })
+
+        binding.pinInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                viewModel.setPin(s?.toString().orEmpty())
+            }
+        })
+
         binding.connectButton.setOnClickListener {
             if (viewModel.isDialogPending.value) viewModel.confirmDialogAuth()
             else viewModel.startAuth()
@@ -265,6 +281,16 @@ class MainActivity : AppCompatActivity() {
         // IBAN
         if (binding.ibanInput.text.toString() != state.iban) {
             binding.ibanInput.setText(state.iban)
+        }
+
+        // Mobilnummer
+        if (binding.mobileInput.text.toString() != state.mobileNumber) {
+            binding.mobileInput.setText(state.mobileNumber)
+        }
+
+        // PIN
+        if (binding.pinInput.text.toString() != state.pin) {
+            binding.pinInput.setText(state.pin)
         }
     }
 

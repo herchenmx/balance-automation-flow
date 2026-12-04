@@ -25,6 +25,8 @@ data class UiState(
     val intervalMinutes: Int = 60,
     val phoneNumber: String = "",
     val iban: String = "",
+    val mobileNumber: String = "",
+    val pin: String = "",
     val isLoading: Boolean = false,
     val pendingAuthUrl: String? = null,
     val toastMessage: String? = null,
@@ -52,12 +54,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         listOf<Any?>(cd, bal, poll, err, enabled)
     }
 
+    private data class SettingsState(
+        val intervalMinutes: Int,
+        val phoneNumber: String,
+        val iban: String,
+        val mobileNumber: String,
+        val pin: String,
+    )
+
     // Combine settings flows
     private val settingsFlow = combine(
         prefs.observeWithDefault(AppPreferences.Keys.POLL_INTERVAL_MINUTES, 60),
         prefs.observeWithDefault(AppPreferences.Keys.PHONE_NUMBER, ""),
         prefs.observeWithDefault(AppPreferences.Keys.IBAN, ""),
-    ) { interval, phone, iban -> Triple(interval, phone, iban) }
+        prefs.observeWithDefault(AppPreferences.Keys.C24_MOBILE_NUMBER, ""),
+        prefs.observeWithDefault(AppPreferences.Keys.C24_PIN, ""),
+    ) { interval, phone, iban, mobile, pin -> SettingsState(interval, phone, iban, mobile, pin) }
 
     val uiState: StateFlow<UiState> = combine(
         prefsFlow,
@@ -71,16 +83,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lastPollMs = prefsList[2] as Long?
         val lastError = prefsList[3] as String
         val pollingEnabled = prefsList[4] as Boolean
-        val (interval, phone, iban) = settings
         UiState(
             isAuthenticated = connectionData != null,
             balance = balance,
             lastSuccessfulPollMs = lastPollMs,
             lastError = lastError,
             pollingEnabled = pollingEnabled,
-            intervalMinutes = interval,
-            phoneNumber = phone,
-            iban = iban,
+            intervalMinutes = settings.intervalMinutes,
+            phoneNumber = settings.phoneNumber,
+            iban = settings.iban,
+            mobileNumber = settings.mobileNumber,
+            pin = settings.pin,
             isLoading = loading,
             pendingAuthUrl = authUrl,
             toastMessage = toast,
@@ -92,17 +105,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _loading.value = true
             try {
                 val iban = prefs.get(AppPreferences.Keys.IBAN).orEmpty()
+                val mobile = prefs.get(AppPreferences.Keys.C24_MOBILE_NUMBER).orEmpty()
+                val pin = prefs.get(AppPreferences.Keys.C24_PIN).orEmpty()
                 if (iban.isBlank()) {
                     _toast.value = "Please enter your IBAN first"
                     return@launch
                 }
+                if (mobile.isBlank()) {
+                    _toast.value = "Please enter your C24 Mobilnummer first"
+                    return@launch
+                }
+                if (pin.isBlank()) {
+                    _toast.value = "Please enter your C24 PIN first"
+                    return@launch
+                }
                 prefs.set(AppPreferences.Keys.LAST_ERROR, "")
-                val info = repo.checkConnectionInfo()
-                prefs.set(AppPreferences.Keys.LAST_ERROR, info)
-                _loading.value = false
-                return@launch
-                @Suppress("UNREACHABLE_CODE")
-                val url = repo.initiateAuth(iban)
+                val url = repo.initiateAuth(iban, mobile, pin)
                 when {
                     url == "dialog://" -> {
                         _dialogPending.value = true
@@ -187,6 +205,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setIban(iban: String) {
         viewModelScope.launch { prefs.set(AppPreferences.Keys.IBAN, iban) }
+    }
+
+    fun setMobileNumber(mobile: String) {
+        viewModelScope.launch { prefs.set(AppPreferences.Keys.C24_MOBILE_NUMBER, mobile) }
+    }
+
+    fun setPin(pin: String) {
+        viewModelScope.launch { prefs.set(AppPreferences.Keys.C24_PIN, pin) }
     }
 
     fun checkNow() {
