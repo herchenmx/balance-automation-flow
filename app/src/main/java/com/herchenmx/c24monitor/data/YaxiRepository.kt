@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.herchenmx.c24monitor.BuildConfig
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tech.yaxi.routex.client.RoutexClient
@@ -27,7 +28,9 @@ import tech.yaxi.routex.models.UnexpectedError
 import tech.yaxi.routex.tickets.RoutexTicketIssuer
 import java.io.IOException
 
-class YaxiAuthException(val httpCode: Int) : Exception("YAXI API auth error: HTTP $httpCode")
+class YaxiAuthException(val httpCode: Int, hint: String = "") : Exception(
+    if (hint.isNotEmpty()) hint else "YAXI API auth error: HTTP $httpCode"
+)
 class BankSessionException(message: String) : Exception(message)
 class YaxiException(message: String) : Exception(message)
 
@@ -71,7 +74,9 @@ class YaxiRepository(private val context: Context) {
         val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
         val credentials = Credentials(connectionId = ConnectionId(CONNECTION_ID), userId = USER_ID)
         val accounts = listOf(AccountReference.iban(iban))
+        Log.d(TAG, "initiateAuth: sending balances request to YAXI")
         val response = call("starting C24 auth") { client.balances(ticket, credentials, accounts) }
+        Log.d(TAG, "initiateAuth: YAXI responded with ${response::class.simpleName}")
         when (response) {
             is Response.Redirect -> {
                 prefs.set(AppPreferences.Keys.AUTH_CONTEXT_JSON, response.redirect.context.toJson())
@@ -113,6 +118,8 @@ class YaxiRepository(private val context: Context) {
     private suspend fun <T> call(doing: String, block: suspend () -> T): T {
         return try {
             block()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: TicketError) {
             val hint = when (e.code) {
                 TicketErrorCode.MISSING_KEY, TicketErrorCode.UNKNOWN_KEY,
@@ -123,11 +130,9 @@ class YaxiRepository(private val context: Context) {
                 else ->
                     "YAXI ticket error (${e.code}): ${e.error}"
             }
-            throw YaxiAuthException(0).also { it.initCause(Exception("While $doing: $hint")) }
+            throw YaxiAuthException(0, "While $doing: $hint")
         } catch (e: InvalidTicketError) {
-            throw YaxiAuthException(0).also {
-                it.initCause(Exception("While $doing: YAXI API key is invalid — check GitHub Secrets"))
-            }
+            throw YaxiAuthException(0, "While $doing: YAXI API key is invalid — check GitHub Secrets")
         } catch (e: ProviderError) {
             val hint = when (e.code) {
                 ProviderErrorCode.MAINTENANCE -> "C24 is under maintenance — try again later"
@@ -137,7 +142,7 @@ class YaxiRepository(private val context: Context) {
         } catch (e: InterruptError) {
             throw YaxiException("While $doing: request interrupted — try again")
         } catch (e: UnexpectedError) {
-            throw YaxiException("While $doing: ${e.userMessage ?: "unexpected error from YAXI"}")
+            throw YaxiException("While $doing: ${e.userMessage ?: e.message ?: "unexpected error from YAXI"}")
         } catch (e: AuthenticatedDecodeError) {
             throw YaxiException("While $doing: could not decode C24 response — try reconnecting")
         } catch (e: RoutexError) {
