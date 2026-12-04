@@ -183,7 +183,7 @@ class YaxiRepository(private val context: Context) {
             ?: allBalances.firstOrNull { it.balanceType == BalanceType.AVAILABLE }
             ?: allBalances.firstOrNull()
             ?: throw YaxiException("No balance data returned — check logcat")
-        return balance.amount.toString()
+        return "${balance.amount.toStringExpanded()} ${balance.currency}"
     }
 }
 
