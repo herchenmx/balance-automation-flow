@@ -130,7 +130,10 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        binding.connectButton.setOnClickListener { viewModel.startAuth() }
+        binding.connectButton.setOnClickListener {
+            if (viewModel.isDialogPending.value) viewModel.confirmDialogAuth()
+            else viewModel.startAuth()
+        }
         binding.disconnectButton.setOnClickListener { viewModel.disconnectC24() }
         binding.checkNowButton.setOnClickListener { viewModel.checkNow() }
 
@@ -175,6 +178,17 @@ class MainActivity : AppCompatActivity() {
                             viewModel.clearToast()
                         }
                     }
+            }
+        }
+
+        // Dialog pending — change connect button text
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.isDialogPending.collect { pending ->
+                    binding.connectButton.text = getString(
+                        if (pending) R.string.btn_dialog_done else R.string.btn_connect_c24
+                    )
+                }
             }
         }
     }

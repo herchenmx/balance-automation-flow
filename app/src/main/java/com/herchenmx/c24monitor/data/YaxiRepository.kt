@@ -17,6 +17,7 @@ import tech.yaxi.routex.models.ConnectionData
 import tech.yaxi.routex.models.ConnectionId
 import tech.yaxi.routex.models.ConnectionInfo
 import tech.yaxi.routex.models.Credentials
+import tech.yaxi.routex.models.DialogInput
 import tech.yaxi.routex.models.InterruptError
 import tech.yaxi.routex.models.InvalidTicketError
 import tech.yaxi.routex.models.ProviderError
@@ -101,7 +102,14 @@ class YaxiRepository(private val context: Context) {
                 response.connectionData?.let { prefs.set(AppPreferences.Keys.CONNECTION_DATA_JSON, it.toJson()) }
                 ""
             }
-            is Response.Dialog -> throw YaxiException("C24 requires interaction during auth — unexpected")
+            is Response.Dialog -> {
+                val input = response.dialog.input
+                if (input !is DialogInput.Confirmation) {
+                    throw YaxiException("C24 auth requires unsupported interaction (${input::class.simpleName})")
+                }
+                prefs.set(AppPreferences.Keys.AUTH_CONTEXT_JSON, input.context.toJson())
+                "dialog://"
+            }
         }
     }
 

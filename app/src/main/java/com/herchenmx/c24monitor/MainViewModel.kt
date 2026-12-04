@@ -11,6 +11,7 @@ import com.herchenmx.c24monitor.worker.WorkScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -37,6 +38,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _loading = MutableStateFlow(false)
     private val _pendingAuthUrl = MutableStateFlow<String?>(null)
     private val _toast = MutableStateFlow<String?>(null)
+    private val _dialogPending = MutableStateFlow(false)
+    val isDialogPending: StateFlow<Boolean> = _dialogPending.asStateFlow()
 
     // Combine auth/poll state flows (5 max per combine)
     private val prefsFlow = combine(
@@ -100,10 +103,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
                 @Suppress("UNREACHABLE_CODE")
                 val url = repo.initiateAuth(iban)
-                if (url.isEmpty()) {
-                    _toast.value = "Already connected"
-                } else {
-                    _pendingAuthUrl.value = url
+                when {
+                    url == "dialog://" -> {
+                        _dialogPending.value = true
+                        prefs.set(AppPreferences.Keys.LAST_ERROR,
+                            "Open your C24 app and approve the connection request, then tap 'Done' below.")
+                    }
+                    url.isEmpty() -> _toast.value = "Already connected"
+                    else -> _pendingAuthUrl.value = url
                 }
             } catch (e: Exception) {
                 Log.e("MainViewModel", "Auth start failed", e)
@@ -129,6 +136,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val msg = "${e.javaClass.simpleName}: ${e.message}"
                 prefs.set(AppPreferences.Keys.LAST_ERROR, msg)
                 _toast.value = "Connection failed — see error below"
+            } finally {
+                _loading.value = false
+            }
+        }
+    }
+
+    fun confirmDialogAuth() {
+        viewModelScope.launch {
+            _loading.value = true
+            try {
+                repo.completeAuth()
+                _dialogPending.value = false
+                prefs.set(AppPreferences.Keys.LAST_ERROR, "")
+                _toast.value = "C24 connected"
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Dialog auth confirm failed", e)
+                val msg = "${e.javaClass.simpleName}: ${e.message}"
+                prefs.set(AppPreferences.Keys.LAST_ERROR, msg)
+                _toast.value = "Connection failed — tap Done to retry or Disconnect to restart"
             } finally {
                 _loading.value = false
             }
@@ -170,6 +196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnectC24() {
         viewModelScope.launch {
+            _dialogPending.value = false
             WorkScheduler.cancel(getApplication())
             prefs.clearAuth()
             prefs.set(AppPreferences.Keys.POLLING_ENABLED, false)
