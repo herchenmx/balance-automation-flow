@@ -26,6 +26,7 @@ import tech.yaxi.routex.models.RoutexError
 import tech.yaxi.routex.models.TicketError
 import tech.yaxi.routex.models.TicketErrorCode
 import tech.yaxi.routex.models.UnexpectedError
+import tech.yaxi.routex.models.UnexpectedValueError
 import tech.yaxi.routex.tickets.RoutexTicketIssuer
 import java.io.IOException
 
@@ -154,6 +155,8 @@ class YaxiRepository(private val context: Context) {
                 throw YaxiException("While $doing: ${e.userMessage ?: e.message ?: "unexpected error from YAXI"}")
             } catch (e: AuthenticatedDecodeError) {
                 throw YaxiException("While $doing: could not decode C24 response — try reconnecting")
+            } catch (e: UnexpectedValueError) {
+                throw YaxiException("While $doing: invalid value — ${e.error}")
             } catch (e: RoutexError) {
                 throw YaxiException("While $doing: ${e.message}")
             } catch (e: IOException) {
