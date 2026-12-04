@@ -18,30 +18,19 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class AppPreferences(private val context: Context) {
 
     object Keys {
-        // YAXI ticket (JWT, shared for all polls)
-        val TICKET_JWT = stringPreferencesKey("ticket_jwt")
-        val TICKET_ID = stringPreferencesKey("ticket_id")
-        val TICKET_EXPIRY_SEC = longPreferencesKey("ticket_expiry_sec")
-
-        // Key-settlement state (cached independently of ticket, refreshed every 23h)
-        val SETTLEMENT_CREATED_AT_MS = longPreferencesKey("settlement_created_at_ms")
-        val CLIENT_PRIVATE_KEY_B64 = stringPreferencesKey("client_private_key_b64")
-        val CLIENT_PUBLIC_KEY_B64 = stringPreferencesKey("client_public_key_b64")
-        val SERVER_PUBLIC_KEY_B64 = stringPreferencesKey("server_public_key_b64")
-        val SESSION_ID_B64 = stringPreferencesKey("session_id_b64")
-
         // C24 connection (after PSD2 auth)
-        val CONNECTION_DATA_B64 = stringPreferencesKey("connection_data_b64")
-        val AUTH_CONTEXT_B64 = stringPreferencesKey("auth_context_b64") // temp during PSD2 flow
+        val CONNECTION_DATA_JSON = stringPreferencesKey("connection_data_json")
+        val AUTH_CONTEXT_JSON = stringPreferencesKey("auth_context_json") // temp during PSD2 flow
 
         // Poll results
         val LAST_BALANCE = stringPreferencesKey("last_balance")
         val LAST_SUCCESSFUL_POLL_MS = longPreferencesKey("last_successful_poll_ms")
-        val LAST_ERROR = stringPreferencesKey("last_error") // "yaxi_auth" | "bank_session" | "network:..." | ""
+        val LAST_ERROR = stringPreferencesKey("last_error")
 
         // User settings
         val POLL_INTERVAL_MINUTES = intPreferencesKey("poll_interval_minutes")
         val PHONE_NUMBER = stringPreferencesKey("phone_number")
+        val IBAN = stringPreferencesKey("iban")
         val POLLING_ENABLED = booleanPreferencesKey("polling_enabled")
     }
 
@@ -62,20 +51,10 @@ class AppPreferences(private val context: Context) {
     fun <T> observeWithDefault(key: Preferences.Key<T>, default: T): Flow<T> =
         context.dataStore.data.map { it[key] ?: default }
 
-    suspend fun clearSettlementCache() {
-        context.dataStore.edit {
-            it.remove(Keys.SETTLEMENT_CREATED_AT_MS)
-            it.remove(Keys.CLIENT_PRIVATE_KEY_B64)
-            it.remove(Keys.CLIENT_PUBLIC_KEY_B64)
-            it.remove(Keys.SERVER_PUBLIC_KEY_B64)
-            it.remove(Keys.SESSION_ID_B64)
-        }
-    }
-
     suspend fun clearAuth() {
         context.dataStore.edit {
-            it.remove(Keys.CONNECTION_DATA_B64)
-            it.remove(Keys.AUTH_CONTEXT_B64)
+            it.remove(Keys.CONNECTION_DATA_JSON)
+            it.remove(Keys.AUTH_CONTEXT_JSON)
             it.remove(Keys.LAST_BALANCE)
             it.remove(Keys.LAST_SUCCESSFUL_POLL_MS)
             it.remove(Keys.LAST_ERROR)

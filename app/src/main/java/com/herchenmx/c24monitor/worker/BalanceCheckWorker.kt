@@ -24,15 +24,21 @@ class BalanceCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val prefs = AppPreferences(applicationContext)
 
-        val connectionDataB64 = prefs.get(AppPreferences.Keys.CONNECTION_DATA_B64)
-        if (connectionDataB64 == null) {
+        val connectionDataJson = prefs.get(AppPreferences.Keys.CONNECTION_DATA_JSON)
+        if (connectionDataJson == null) {
             Log.w(TAG, "No C24 connection — skipping poll")
+            return Result.failure()
+        }
+
+        val iban = prefs.get(AppPreferences.Keys.IBAN).orEmpty()
+        if (iban.isBlank()) {
+            Log.w(TAG, "No IBAN configured — skipping poll")
             return Result.failure()
         }
 
         return try {
             val repo = YaxiRepository(applicationContext)
-            val (balance, updatedConnectionData) = repo.fetchBalance(connectionDataB64)
+            val (balance, updatedConnectionData) = repo.fetchBalance(connectionDataJson, iban)
 
             val lastBalance = prefs.get(AppPreferences.Keys.LAST_BALANCE)
             if (lastBalance != null && lastBalance != balance) {
@@ -47,7 +53,7 @@ class BalanceCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
             prefs.set(AppPreferences.Keys.LAST_SUCCESSFUL_POLL_MS, System.currentTimeMillis())
             prefs.set(AppPreferences.Keys.LAST_ERROR, "")
             if (updatedConnectionData != null) {
-                prefs.set(AppPreferences.Keys.CONNECTION_DATA_B64, updatedConnectionData)
+                prefs.set(AppPreferences.Keys.CONNECTION_DATA_JSON, updatedConnectionData)
             }
 
             Log.i(TAG, "Poll OK — balance: $balance")

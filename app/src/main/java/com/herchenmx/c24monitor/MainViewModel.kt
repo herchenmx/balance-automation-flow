@@ -23,19 +23,10 @@ data class UiState(
     val pollingEnabled: Boolean = false,
     val intervalMinutes: Int = 60,
     val phoneNumber: String = "",
+    val iban: String = "",
     val isLoading: Boolean = false,
     val pendingAuthUrl: String? = null,
     val toastMessage: String? = null,
-)
-
-private data class PrefsSnapshot(
-    val connectionData: String?,
-    val balance: String?,
-    val lastPollMs: Long?,
-    val lastError: String,
-    val pollingEnabled: Boolean,
-    val intervalMinutes: Int,
-    val phoneNumber: String,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -47,22 +38,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _pendingAuthUrl = MutableStateFlow<String?>(null)
     private val _toast = MutableStateFlow<String?>(null)
 
-    // Combine all DataStore flows into a single snapshot
+    // Combine auth/poll state flows (5 max per combine)
     private val prefsFlow = combine(
-        prefs.observe(AppPreferences.Keys.CONNECTION_DATA_B64),
+        prefs.observe(AppPreferences.Keys.CONNECTION_DATA_JSON),
         prefs.observe(AppPreferences.Keys.LAST_BALANCE),
         prefs.observe(AppPreferences.Keys.LAST_SUCCESSFUL_POLL_MS),
         prefs.observeWithDefault(AppPreferences.Keys.LAST_ERROR, ""),
         prefs.observeWithDefault(AppPreferences.Keys.POLLING_ENABLED, false),
     ) { cd, bal, poll, err, enabled ->
-        // Will be merged with second combine below
-        listOf(cd, bal, poll, err, enabled)
+        listOf<Any?>(cd, bal, poll, err, enabled)
     }
 
+    // Combine settings flows
     private val settingsFlow = combine(
         prefs.observeWithDefault(AppPreferences.Keys.POLL_INTERVAL_MINUTES, 60),
         prefs.observeWithDefault(AppPreferences.Keys.PHONE_NUMBER, ""),
-    ) { interval, phone -> Pair(interval, phone) }
+        prefs.observeWithDefault(AppPreferences.Keys.IBAN, ""),
+    ) { interval, phone, iban -> Triple(interval, phone, iban) }
 
     val uiState: StateFlow<UiState> = combine(
         prefsFlow,
@@ -76,7 +68,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lastPollMs = prefsList[2] as Long?
         val lastError = prefsList[3] as String
         val pollingEnabled = prefsList[4] as Boolean
-        val (interval, phone) = settings
+        val (interval, phone, iban) = settings
         UiState(
             isAuthenticated = connectionData != null,
             balance = balance,
@@ -85,6 +77,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             pollingEnabled = pollingEnabled,
             intervalMinutes = interval,
             phoneNumber = phone,
+            iban = iban,
             isLoading = loading,
             pendingAuthUrl = authUrl,
             toastMessage = toast,
@@ -95,7 +88,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _loading.value = true
             try {
-                val url = repo.initiateAuth()
+                val iban = prefs.get(AppPreferences.Keys.IBAN).orEmpty()
+                if (iban.isBlank()) {
+                    _toast.value = "Please enter your IBAN first"
+                    return@launch
+                }
+                val url = repo.initiateAuth(iban)
                 if (url.isEmpty()) {
                     _toast.value = "Already connected"
                 } else {
@@ -148,6 +146,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPhoneNumber(phone: String) {
         viewModelScope.launch { prefs.set(AppPreferences.Keys.PHONE_NUMBER, phone) }
+    }
+
+    fun setIban(iban: String) {
+        viewModelScope.launch { prefs.set(AppPreferences.Keys.IBAN, iban) }
     }
 
     fun checkNow() {

@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 val localProperties = Properties().also { props ->
@@ -15,12 +14,12 @@ fun localOrEnv(key: String): String =
 
 android {
     namespace = "com.herchenmx.c24monitor"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.herchenmx.c24monitor"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
@@ -44,17 +43,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    kotlinOptions {
-        jvmTarget = "11"
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+            freeCompilerArgs.add("-Xskip-metadata-version-check")
+        }
     }
 
     packaging {
         resources {
             excludes += listOf(
-                "META-INF/BCKEY.DSA",
-                "META-INF/BCKEY.SF",
-                "META-INF/BC2048KE.DSA",
-                "META-INF/BC2048KE.SF",
+                "META-INF/INDEX.LIST",
+                "META-INF/DEPENDENCIES",
             )
         }
     }
@@ -71,6 +71,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.activity:activity-ktx:1.9.3")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("androidx.browser:browser:1.8.0")
+    implementation("tech.yaxi:routex-client:0.9.1")
+    implementation("tech.yaxi:routex-tickets:0.9.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 }
