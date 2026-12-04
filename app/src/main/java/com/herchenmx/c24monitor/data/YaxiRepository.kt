@@ -124,41 +124,48 @@ class YaxiRepository(private val context: Context) {
     }
 
     private suspend fun <T> call(doing: String, block: suspend () -> T): T {
-        return try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: TicketError) {
-            val hint = when (e.code) {
-                TicketErrorCode.MISSING_KEY, TicketErrorCode.UNKNOWN_KEY,
-                TicketErrorCode.EXPIRED_KEY, TicketErrorCode.KEY_ENVIRONMENT_MISMATCH ->
-                    "YAXI API key is wrong or expired — check YAXI_KEY_ID / YAXI_KEY_SECRET in GitHub Secrets (${e.code})"
-                TicketErrorCode.EXPIRED ->
-                    "YAXI ticket expired — try again"
-                else ->
-                    "YAXI ticket error (${e.code}): ${e.error}"
+        try {
+            return try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TicketError) {
+                val hint = when (e.code) {
+                    TicketErrorCode.MISSING_KEY, TicketErrorCode.UNKNOWN_KEY,
+                    TicketErrorCode.EXPIRED_KEY, TicketErrorCode.KEY_ENVIRONMENT_MISMATCH ->
+                        "YAXI API key is wrong or expired — check YAXI_KEY_ID / YAXI_KEY_SECRET in GitHub Secrets (${e.code})"
+                    TicketErrorCode.EXPIRED ->
+                        "YAXI ticket expired — try again"
+                    else ->
+                        "YAXI ticket error (${e.code}): ${e.error}"
+                }
+                throw YaxiAuthException(0, "While $doing: $hint")
+            } catch (e: InvalidTicketError) {
+                throw YaxiAuthException(0, "While $doing: YAXI API key is invalid — check GitHub Secrets")
+            } catch (e: ProviderError) {
+                val hint = when (e.code) {
+                    ProviderErrorCode.MAINTENANCE -> "C24 is under maintenance — try again later"
+                    else -> "C24 error: ${e.userMessage}"
+                }
+                throw BankSessionException("While $doing: $hint")
+            } catch (e: InterruptError) {
+                throw YaxiException("While $doing: request interrupted — try again")
+            } catch (e: UnexpectedError) {
+                throw YaxiException("While $doing: ${e.userMessage ?: e.message ?: "unexpected error from YAXI"}")
+            } catch (e: AuthenticatedDecodeError) {
+                throw YaxiException("While $doing: could not decode C24 response — try reconnecting")
+            } catch (e: RoutexError) {
+                throw YaxiException("While $doing: ${e.message}")
+            } catch (e: IOException) {
+                throw YaxiException("While $doing: no internet connection — check connectivity")
+            } catch (e: Exception) {
+                throw YaxiException("While $doing: ${e.javaClass.simpleName}: ${e.message}")
             }
-            throw YaxiAuthException(0, "While $doing: $hint")
-        } catch (e: InvalidTicketError) {
-            throw YaxiAuthException(0, "While $doing: YAXI API key is invalid — check GitHub Secrets")
-        } catch (e: ProviderError) {
-            val hint = when (e.code) {
-                ProviderErrorCode.MAINTENANCE -> "C24 is under maintenance — try again later"
-                else -> "C24 error: ${e.userMessage}"
-            }
-            throw BankSessionException("While $doing: $hint")
-        } catch (e: InterruptError) {
-            throw YaxiException("While $doing: request interrupted — try again")
-        } catch (e: UnexpectedError) {
-            throw YaxiException("While $doing: ${e.userMessage ?: e.message ?: "unexpected error from YAXI"}")
-        } catch (e: AuthenticatedDecodeError) {
-            throw YaxiException("While $doing: could not decode C24 response — try reconnecting")
-        } catch (e: RoutexError) {
-            throw YaxiException("While $doing: ${e.message}")
-        } catch (e: IOException) {
-            throw YaxiException("While $doing: no internet connection — check connectivity")
         } catch (e: Exception) {
-            throw YaxiException("While $doing: ${e.javaClass.simpleName}: ${e.message}")
+            if (e !is CancellationException) {
+                client.traceId?.let { Log.e(TAG, "YAXI trace ID ($doing): $it") }
+            }
+            throw e
         }
     }
 
