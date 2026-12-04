@@ -65,7 +65,7 @@ Credentials are never hardcoded and never leave the device.
 - **Language**: Kotlin
 - **UI**: ViewBinding, Material 3
 - **Async**: Coroutines, StateFlow, `combine`
-- **Background**: WorkManager (`CoroutineWorker`)
+- **Background**: WorkManager / `CoroutineWorker` (AndroidX, `work-runtime-ktx`)
 - **Persistence**: DataStore Preferences
 - **Open Banking**: YAXI Routex (`routex-client`, `routex-tickets`, `routex-models`)
 - **CI**: GitHub Actions — builds debug APK and uploads as a workflow artifact
