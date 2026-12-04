@@ -8,14 +8,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tech.yaxi.routex.client.RoutexClient
 import tech.yaxi.routex.models.AccountReference
+import tech.yaxi.routex.models.AuthenticatedDecodeError
 import tech.yaxi.routex.models.BalanceType
 import tech.yaxi.routex.models.BalancesResult
 import tech.yaxi.routex.models.ConfirmationContext
 import tech.yaxi.routex.models.ConnectionData
 import tech.yaxi.routex.models.ConnectionId
 import tech.yaxi.routex.models.Credentials
+import tech.yaxi.routex.models.InterruptError
+import tech.yaxi.routex.models.InvalidTicketError
+import tech.yaxi.routex.models.ProviderError
+import tech.yaxi.routex.models.ProviderErrorCode
 import tech.yaxi.routex.models.Response
+import tech.yaxi.routex.models.RoutexError
+import tech.yaxi.routex.models.TicketError
+import tech.yaxi.routex.models.TicketErrorCode
+import tech.yaxi.routex.models.UnexpectedError
 import tech.yaxi.routex.tickets.RoutexTicketIssuer
+import java.io.IOException
 
 class YaxiAuthException(val httpCode: Int) : Exception("YAXI API auth error: HTTP $httpCode")
 class BankSessionException(message: String) : Exception(message)
@@ -41,69 +51,101 @@ class YaxiRepository(private val context: Context) {
     suspend fun fetchBalance(connectionDataJson: String, iban: String): Pair<String, String?> =
         withContext(Dispatchers.IO) {
             val connectionData = ConnectionData.fromJson(connectionDataJson)
-            val ticket = ticketIssuer.balances()
+            val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
             val accounts = listOf(AccountReference.iban(iban))
-
-            val response = client.balances(ticket, connectionData, accounts)
-
+            val response = call("fetching C24 balance") { client.balances(ticket, connectionData, accounts) }
             when (response) {
                 is Response.Result -> {
-                    val balancesResult = response.authenticated.decodeUnverified()
+                    val balancesResult = call("decoding balance response") { response.authenticated.decodeUnverified() }
                     val balance = extractBalanceString(balancesResult)
-                    val newBase64 = response.connectionData?.toJson()
-                    Pair(balance, newBase64)
+                    val newJson = response.connectionData?.toJson()
+                    Pair(balance, newJson)
                 }
-                is Response.Redirect -> throw BankSessionException("C24 session expired — re-authentication required")
-                is Response.RedirectHandle -> throw BankSessionException("C24 session expired — re-authentication required")
-                is Response.Dialog -> throw BankSessionException("C24 requires interaction")
+                is Response.Redirect -> throw BankSessionException("C24 session expired — tap Connect C24 to re-authenticate")
+                is Response.RedirectHandle -> throw BankSessionException("C24 session expired — tap Connect C24 to re-authenticate")
+                is Response.Dialog -> throw BankSessionException("C24 requires interaction — open app and tap Connect C24")
             }
         }
 
     suspend fun initiateAuth(iban: String): String = withContext(Dispatchers.IO) {
-        val ticket = ticketIssuer.balances()
+        val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
         val credentials = Credentials(connectionId = ConnectionId(CONNECTION_ID), userId = USER_ID)
         val accounts = listOf(AccountReference.iban(iban))
-
-        val response = client.balances(ticket, credentials, accounts)
-
+        val response = call("starting C24 auth") { client.balances(ticket, credentials, accounts) }
         when (response) {
             is Response.Redirect -> {
                 prefs.set(AppPreferences.Keys.AUTH_CONTEXT_JSON, response.redirect.context.toJson())
                 response.redirect.url
             }
             is Response.RedirectHandle -> {
-                val url = client.registerRedirectUri(ticket, response.redirectHandle.handle, REDIRECT_URI)
+                val url = call("registering redirect URI") {
+                    client.registerRedirectUri(ticket, response.redirectHandle.handle, REDIRECT_URI)
+                }
                 prefs.set(AppPreferences.Keys.AUTH_CONTEXT_JSON, response.redirectHandle.context.toJson())
                 url
             }
             is Response.Result -> {
-                response.connectionData?.let {
-                    prefs.set(AppPreferences.Keys.CONNECTION_DATA_JSON, it.toJson())
-                }
+                response.connectionData?.let { prefs.set(AppPreferences.Keys.CONNECTION_DATA_JSON, it.toJson()) }
                 ""
             }
-            is Response.Dialog -> throw YaxiException("Unexpected dialog during auth initiation")
+            is Response.Dialog -> throw YaxiException("C24 requires interaction during auth — unexpected")
         }
     }
 
     suspend fun completeAuth() = withContext(Dispatchers.IO) {
         val contextJson = prefs.get(AppPreferences.Keys.AUTH_CONTEXT_JSON)
-            ?: throw YaxiException("No pending auth context — call initiateAuth() first")
-
-        val ticket = ticketIssuer.balances()
+            ?: throw YaxiException("No pending auth — tap Connect C24 first")
+        val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
         val confirmationContext = ConfirmationContext.fromJson(contextJson)
-
-        val response = client.confirmBalances(ticket, confirmationContext)
-
+        val response = call("confirming C24 auth") { client.confirmBalances(ticket, confirmationContext) }
         when (response) {
             is Response.Result -> {
                 val connectionData = response.connectionData
-                    ?: throw YaxiException("Auth complete but no connectionData returned")
+                    ?: throw YaxiException("Auth completed but C24 returned no connection token")
                 prefs.set(AppPreferences.Keys.CONNECTION_DATA_JSON, connectionData.toJson())
                 prefs.clear(AppPreferences.Keys.AUTH_CONTEXT_JSON)
                 Log.i(TAG, "C24 auth complete, connectionData saved")
             }
-            else -> throw YaxiException("Auth confirmation returned unexpected response type")
+            else -> throw YaxiException("Unexpected response type after auth confirmation: ${response::class.simpleName}")
+        }
+    }
+
+    private suspend fun <T> call(doing: String, block: suspend () -> T): T {
+        return try {
+            block()
+        } catch (e: TicketError) {
+            val hint = when (e.code) {
+                TicketErrorCode.MISSING_KEY, TicketErrorCode.UNKNOWN_KEY,
+                TicketErrorCode.EXPIRED_KEY, TicketErrorCode.KEY_ENVIRONMENT_MISMATCH ->
+                    "YAXI API key is wrong or expired — check YAXI_KEY_ID / YAXI_KEY_SECRET in GitHub Secrets (${e.code})"
+                TicketErrorCode.EXPIRED ->
+                    "YAXI ticket expired — try again"
+                else ->
+                    "YAXI ticket error (${e.code}): ${e.error}"
+            }
+            throw YaxiAuthException(0).also { it.initCause(Exception("While $doing: $hint")) }
+        } catch (e: InvalidTicketError) {
+            throw YaxiAuthException(0).also {
+                it.initCause(Exception("While $doing: YAXI API key is invalid — check GitHub Secrets"))
+            }
+        } catch (e: ProviderError) {
+            val hint = when (e.code) {
+                ProviderErrorCode.MAINTENANCE -> "C24 is under maintenance — try again later"
+                else -> "C24 error: ${e.userMessage}"
+            }
+            throw BankSessionException("While $doing: $hint")
+        } catch (e: InterruptError) {
+            throw YaxiException("While $doing: request interrupted — try again")
+        } catch (e: UnexpectedError) {
+            throw YaxiException("While $doing: ${e.userMessage ?: "unexpected error from YAXI"}")
+        } catch (e: AuthenticatedDecodeError) {
+            throw YaxiException("While $doing: could not decode C24 response — try reconnecting")
+        } catch (e: RoutexError) {
+            throw YaxiException("While $doing: ${e.message}")
+        } catch (e: IOException) {
+            throw YaxiException("While $doing: no internet connection — check connectivity")
+        } catch (e: Exception) {
+            throw YaxiException("While $doing: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
