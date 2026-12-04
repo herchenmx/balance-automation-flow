@@ -94,6 +94,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 prefs.set(AppPreferences.Keys.LAST_ERROR, "")
+                val info = repo.checkConnectionInfo()
+                prefs.set(AppPreferences.Keys.LAST_ERROR, info)
+                _loading.value = false
+                return@launch
+                @Suppress("UNREACHABLE_CODE")
                 val url = repo.initiateAuth(iban)
                 if (url.isEmpty()) {
                     _toast.value = "Already connected"

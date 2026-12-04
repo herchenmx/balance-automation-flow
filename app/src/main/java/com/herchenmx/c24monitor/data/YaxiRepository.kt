@@ -15,6 +15,7 @@ import tech.yaxi.routex.models.BalancesResult
 import tech.yaxi.routex.models.ConfirmationContext
 import tech.yaxi.routex.models.ConnectionData
 import tech.yaxi.routex.models.ConnectionId
+import tech.yaxi.routex.models.ConnectionInfo
 import tech.yaxi.routex.models.Credentials
 import tech.yaxi.routex.models.InterruptError
 import tech.yaxi.routex.models.InvalidTicketError
@@ -68,6 +69,14 @@ class YaxiRepository(private val context: Context) {
                 is Response.Dialog -> throw BankSessionException("C24 requires interaction — open app and tap Connect C24")
             }
         }
+
+    suspend fun checkConnectionInfo(): String = withContext(Dispatchers.IO) {
+        val ticket = call("getting YAXI ticket for info") { ticketIssuer.balances() }
+        val info: ConnectionInfo = call("fetching C24 connection info") {
+            client.info(ticket, ConnectionId(CONNECTION_ID))
+        }
+        "C24 connection info: name=${info.name} credentials=${info.credentials} userIdLabel=${info.userIdLabel} passwordLabel=${info.passwordLabel}"
+    }
 
     suspend fun initiateAuth(iban: String): String = withContext(Dispatchers.IO) {
         val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
