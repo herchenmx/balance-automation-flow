@@ -53,6 +53,8 @@ A `CoroutineWorker` handles balance polling. On each run it:
 
 WorkManager handles retries, battery optimisation, and scheduling constraints automatically.
 
+The entire flow — polling, balance comparison, and SMS dispatch — runs in the background via WorkManager without interrupting the user. If a poll fails (network error, expired bank session, bad API key), the app surfaces a push notification so the failure doesn't go unnoticed, rather than silently dropping it.
+
 ### Security constraints
 
 | What | Where |
