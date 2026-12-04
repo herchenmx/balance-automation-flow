@@ -39,6 +39,10 @@ Key implementation details:
 - **Ticket reuse**: `ConfirmationContext` is cryptographically bound to the original `Ticket.Balances`. Issuing a new ticket for `confirmBalances()` causes a "Context and ticket do not match" error. The original ticket's raw JWT is stored in DataStore and reconstructed with `Ticket.Balances(raw)`.
 - **Balance is in the confirmation response**: the `Response.Result` from `confirmBalances()` already carries the balance JWT, so the app decodes and stores the balance immediately on auth completion without an extra network call.
 
+### Error handling
+
+The YAXI library surfaces a hierarchy of typed exceptions (`TicketError`, `ProviderError`, `InterruptError`, `UnexpectedError`, etc.). Rather than propagating these raw, `YaxiRepository` maps each to a human-readable, actionable message — distinguishing between, for example, an expired API key, a C24 maintenance window, a lost internet connection, and an expired bank session — so the error banner in the UI tells the user exactly what went wrong and what to do next, rather than showing a raw exception class name.
+
 ### WorkManager for background polling
 
 A `CoroutineWorker` handles balance polling. On each run it:
