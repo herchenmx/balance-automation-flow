@@ -203,6 +203,7 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.error_bank_session)
             state.lastError.startsWith("network:") ->
                 getString(R.string.error_network, state.lastError.removePrefix("network:"))
+            state.lastError.isNotBlank() -> state.lastError
             else -> null
         }
         if (errorMsg != null) {

@@ -93,6 +93,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _toast.value = "Please enter your IBAN first"
                     return@launch
                 }
+                prefs.set(AppPreferences.Keys.LAST_ERROR, "")
                 val url = repo.initiateAuth(iban)
                 if (url.isEmpty()) {
                     _toast.value = "Already connected"
@@ -100,8 +101,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _pendingAuthUrl.value = url
                 }
             } catch (e: Exception) {
-                Log.e("MainViewModel", "Auth start failed: ${e.message}")
-                _toast.value = "Failed to start auth: ${e.message?.take(80)}"
+                Log.e("MainViewModel", "Auth start failed", e)
+                val msg = "${e.javaClass.simpleName}: ${e.message}"
+                prefs.set(AppPreferences.Keys.LAST_ERROR, msg)
+                _toast.value = "Auth failed — see error below"
             } finally {
                 _loading.value = false
             }
@@ -114,10 +117,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _pendingAuthUrl.value = null
             try {
                 repo.completeAuth()
+                prefs.set(AppPreferences.Keys.LAST_ERROR, "")
                 _toast.value = "C24 connected"
             } catch (e: Exception) {
-                Log.e("MainViewModel", "Auth complete failed: ${e.message}")
-                _toast.value = "Connection failed: ${e.message?.take(80)}"
+                Log.e("MainViewModel", "Auth complete failed", e)
+                val msg = "${e.javaClass.simpleName}: ${e.message}"
+                prefs.set(AppPreferences.Keys.LAST_ERROR, msg)
+                _toast.value = "Connection failed — see error below"
             } finally {
                 _loading.value = false
             }

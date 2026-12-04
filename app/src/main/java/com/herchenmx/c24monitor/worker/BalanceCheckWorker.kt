@@ -60,22 +60,22 @@ class BalanceCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
             Result.success()
 
         } catch (e: YaxiAuthException) {
-            Log.e(TAG, "YAXI auth error: HTTP ${e.httpCode}")
+            Log.e(TAG, "YAXI auth error: HTTP ${e.httpCode}", e)
             prefs.set(AppPreferences.Keys.LAST_ERROR, "yaxi_auth")
             prefs.set(AppPreferences.Keys.POLLING_ENABLED, false)
             showErrorNotification("YAXI API key error", "Open app to fix")
             Result.failure()
 
         } catch (e: BankSessionException) {
-            Log.e(TAG, "Bank session expired: ${e.message}")
+            Log.e(TAG, "Bank session expired", e)
             prefs.set(AppPreferences.Keys.LAST_ERROR, "bank_session")
             prefs.set(AppPreferences.Keys.POLLING_ENABLED, false)
             showErrorNotification("C24 reconnection needed", "Open app to re-link C24")
             Result.failure()
 
         } catch (e: Exception) {
-            Log.w(TAG, "Network/transient error: ${e.message}")
-            prefs.set(AppPreferences.Keys.LAST_ERROR, "network:${e.message?.take(100)}")
+            Log.e(TAG, "Network/transient error", e)
+            prefs.set(AppPreferences.Keys.LAST_ERROR, "network:${e.message}")
             Result.retry()
         }
     }
