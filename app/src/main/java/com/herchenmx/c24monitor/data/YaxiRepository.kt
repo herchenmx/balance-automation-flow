@@ -29,7 +29,8 @@ class YaxiRepository(private val context: Context) {
         const val CONNECTION_ID = "connection-72724840-0312-4953-980c-2bc0a8efce97"
         private const val CLIENT_VERSION = "0.7.0"
         private const val MEDIA_TYPE = "application/vnd.yaxi.v5"
-        private const val TICKET_TTL_SECONDS = 7L * 24 * 3600 // 7 days
+        private const val TICKET_TTL_SECONDS = 14L * 60 // 14 minutes (YAXI max is 15 min)
+        private const val SETTLEMENT_TTL_MS = 23L * 60 * 60 * 1000 // 23 hours
         private const val REDIRECT_URI = "c24monitor://auth/callback"
     }
 
@@ -145,8 +146,7 @@ class YaxiRepository(private val context: Context) {
         val expiry = prefs.get(AppPreferences.Keys.TICKET_EXPIRY_SEC) ?: 0L
         val nowSec = System.currentTimeMillis() / 1000
 
-        // Refresh if less than 1 hour of validity remains
-        if (existingJwt != null && existingId != null && expiry > nowSec + 3600) {
+        if (existingJwt != null && existingId != null && expiry > nowSec + 60) {
             return Pair(existingJwt, existingId)
         }
 
@@ -184,8 +184,6 @@ class YaxiRepository(private val context: Context) {
         prefs.set(AppPreferences.Keys.TICKET_JWT, jwt)
         prefs.set(AppPreferences.Keys.TICKET_ID, ticketId)
         prefs.set(AppPreferences.Keys.TICKET_EXPIRY_SEC, expiry)
-        // New ticket → invalidate old settlement
-        prefs.clearSettlementCache()
 
         Log.d(TAG, "Created new YAXI ticket (id=$ticketId, exp=$expiry)")
         return Pair(jwt, ticketId)
@@ -200,15 +198,16 @@ class YaxiRepository(private val context: Context) {
     )
 
     private suspend fun getOrCreateSettlement(ticket: String, ticketId: String): Session {
-        val cachedFor = prefs.get(AppPreferences.Keys.SETTLEMENT_FOR_TICKET_ID)
+        val createdAt = prefs.get(AppPreferences.Keys.SETTLEMENT_CREATED_AT_MS) ?: 0L
         val clientPrivB64 = prefs.get(AppPreferences.Keys.CLIENT_PRIVATE_KEY_B64)
         val clientPubB64 = prefs.get(AppPreferences.Keys.CLIENT_PUBLIC_KEY_B64)
         val serverPubB64 = prefs.get(AppPreferences.Keys.SERVER_PUBLIC_KEY_B64)
         val sessionIdB64 = prefs.get(AppPreferences.Keys.SESSION_ID_B64)
+        val nowMs = System.currentTimeMillis()
 
-        if (cachedFor == ticketId
-            && clientPrivB64 != null && clientPubB64 != null
+        if (clientPrivB64 != null && clientPubB64 != null
             && serverPubB64 != null && sessionIdB64 != null
+            && nowMs - createdAt < SETTLEMENT_TTL_MS
         ) {
             return Session(
                 clientKeyPair = YaxiCrypto.KeyPair(
@@ -260,7 +259,7 @@ class YaxiRepository(private val context: Context) {
             val serverPublicKey = Base64.decode(serverPubB64, Base64.DEFAULT)
 
             // Cache settlement state
-            prefs.set(AppPreferences.Keys.SETTLEMENT_FOR_TICKET_ID, ticketId)
+            prefs.set(AppPreferences.Keys.SETTLEMENT_CREATED_AT_MS, System.currentTimeMillis())
             prefs.set(AppPreferences.Keys.CLIENT_PRIVATE_KEY_B64, Base64.encodeToString(clientKeyPair.privateKey, Base64.NO_WRAP))
             prefs.set(AppPreferences.Keys.CLIENT_PUBLIC_KEY_B64, clientPubB64)
             prefs.set(AppPreferences.Keys.SERVER_PUBLIC_KEY_B64, serverPubB64)

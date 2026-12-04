@@ -23,8 +23,8 @@ class AppPreferences(private val context: Context) {
         val TICKET_ID = stringPreferencesKey("ticket_id")
         val TICKET_EXPIRY_SEC = longPreferencesKey("ticket_expiry_sec")
 
-        // Key-settlement state (cached per ticket)
-        val SETTLEMENT_FOR_TICKET_ID = stringPreferencesKey("settlement_for_ticket_id")
+        // Key-settlement state (cached independently of ticket, refreshed every 23h)
+        val SETTLEMENT_CREATED_AT_MS = longPreferencesKey("settlement_created_at_ms")
         val CLIENT_PRIVATE_KEY_B64 = stringPreferencesKey("client_private_key_b64")
         val CLIENT_PUBLIC_KEY_B64 = stringPreferencesKey("client_public_key_b64")
         val SERVER_PUBLIC_KEY_B64 = stringPreferencesKey("server_public_key_b64")
@@ -64,7 +64,7 @@ class AppPreferences(private val context: Context) {
 
     suspend fun clearSettlementCache() {
         context.dataStore.edit {
-            it.remove(Keys.SETTLEMENT_FOR_TICKET_ID)
+            it.remove(Keys.SETTLEMENT_CREATED_AT_MS)
             it.remove(Keys.CLIENT_PRIVATE_KEY_B64)
             it.remove(Keys.CLIENT_PUBLIC_KEY_B64)
             it.remove(Keys.SERVER_PUBLIC_KEY_B64)
