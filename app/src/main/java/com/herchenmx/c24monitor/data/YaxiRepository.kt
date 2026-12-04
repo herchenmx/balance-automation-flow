@@ -121,7 +121,11 @@ class YaxiRepository(private val context: Context) {
                 prefs.set(AppPreferences.Keys.CONNECTION_DATA_JSON, connectionData.toJson())
                 prefs.clear(AppPreferences.Keys.AUTH_CONTEXT_JSON)
                 prefs.clear(AppPreferences.Keys.AUTH_TICKET_JWT)
-                Log.i(TAG, "C24 auth complete, connectionData saved")
+                val balancesResult = call("decoding balance from auth response") { response.authenticated.decodeUnverified() }
+                val balance = extractBalanceString(balancesResult)
+                prefs.set(AppPreferences.Keys.LAST_BALANCE, balance)
+                prefs.set(AppPreferences.Keys.LAST_SUCCESSFUL_POLL_MS, System.currentTimeMillis())
+                Log.i(TAG, "C24 auth complete, balance=$balance, connectionData saved")
             }
             else -> throw YaxiException("Unexpected response type after auth confirmation: ${response::class.simpleName}")
         }
