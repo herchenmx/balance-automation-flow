@@ -56,7 +56,7 @@ class YaxiRepository(private val context: Context) {
         withContext(Dispatchers.IO) {
             val connectionData = ConnectionData.fromJson(connectionDataJson)
             val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
-            val accounts = listOf(AccountReference.iban(iban))
+            val accounts = listOf(AccountReference.iban(iban, "EUR"))
             val response = call("fetching C24 balance") { client.balances(ticket, connectionData, accounts) }
             when (response) {
                 is Response.Result -> {
@@ -75,7 +75,7 @@ class YaxiRepository(private val context: Context) {
         val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
         prefs.set(AppPreferences.Keys.AUTH_TICKET_JWT, ticket.raw)
         val credentials = Credentials(connectionId = ConnectionId(CONNECTION_ID), userId = mobileNumber, password = pin)
-        val accounts = listOf(AccountReference.iban(iban))
+        val accounts = listOf(AccountReference.iban(iban, "EUR"))
         Log.d(TAG, "initiateAuth: sending balances request to YAXI")
         val response = call("starting C24 auth") { client.balances(ticket, credentials, accounts, recurringConsents = true) }
         Log.d(TAG, "initiateAuth: YAXI responded with ${response::class.simpleName}")
