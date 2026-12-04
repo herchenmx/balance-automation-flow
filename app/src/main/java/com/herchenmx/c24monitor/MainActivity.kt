@@ -122,6 +122,14 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        binding.ibanInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                viewModel.setIban(s?.toString().orEmpty().replace(" ", "").uppercase())
+            }
+        })
+
         binding.connectButton.setOnClickListener { viewModel.startAuth() }
         binding.disconnectButton.setOnClickListener { viewModel.disconnectC24() }
         binding.checkNowButton.setOnClickListener { viewModel.checkNow() }
@@ -237,6 +245,11 @@ class MainActivity : AppCompatActivity() {
         // Phone number
         if (binding.phoneInput.text.toString() != state.phoneNumber) {
             binding.phoneInput.setText(state.phoneNumber)
+        }
+
+        // IBAN
+        if (binding.ibanInput.text.toString() != state.iban) {
+            binding.ibanInput.setText(state.iban)
         }
     }
 

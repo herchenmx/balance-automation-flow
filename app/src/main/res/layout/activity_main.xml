@@ -169,6 +169,20 @@
                         android:inputType="phone" />
                 </com.google.android.material.textfield.TextInputLayout>
 
+                <!-- IBAN -->
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="@string/hint_iban">
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/iban_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="textCapCharacters"
+                        android:maxLines="1" />
+                </com.google.android.material.textfield.TextInputLayout>
+
                 <!-- Poll interval -->
                 <TextView
                     android:id="@+id/interval_label"
