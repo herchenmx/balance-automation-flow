@@ -77,7 +77,7 @@ class YaxiRepository(private val context: Context) {
         val credentials = Credentials(connectionId = ConnectionId(CONNECTION_ID), userId = mobileNumber, password = pin)
         val accounts = listOf(AccountReference.iban(iban))
         Log.d(TAG, "initiateAuth: sending balances request to YAXI")
-        val response = call("starting C24 auth") { client.balances(ticket, credentials, accounts) }
+        val response = call("starting C24 auth") { client.balances(ticket, credentials, accounts, recurringConsents = true) }
         Log.d(TAG, "initiateAuth: YAXI responded with ${response::class.simpleName}")
         when (response) {
             is Response.Redirect -> {
