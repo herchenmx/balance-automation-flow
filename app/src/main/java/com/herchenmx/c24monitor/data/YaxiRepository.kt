@@ -40,7 +40,6 @@ class YaxiRepository(private val context: Context) {
     companion object {
         private const val TAG = "YaxiRepository"
         const val CONNECTION_ID = "connection-72724840-0312-4953-980c-2bc0a8efce97"
-        private const val USER_ID = "primary"
         private const val REDIRECT_URI = "c24monitor://auth/callback"
     }
 
@@ -72,7 +71,7 @@ class YaxiRepository(private val context: Context) {
 
     suspend fun initiateAuth(iban: String): String = withContext(Dispatchers.IO) {
         val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
-        val credentials = Credentials(connectionId = ConnectionId(CONNECTION_ID), userId = USER_ID)
+        val credentials = Credentials(connectionId = ConnectionId(CONNECTION_ID), userId = iban)
         val accounts = listOf(AccountReference.iban(iban))
         Log.d(TAG, "initiateAuth: sending balances request to YAXI")
         val response = call("starting C24 auth") { client.balances(ticket, credentials, accounts) }
