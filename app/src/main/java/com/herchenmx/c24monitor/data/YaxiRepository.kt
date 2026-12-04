@@ -23,6 +23,7 @@ import tech.yaxi.routex.models.ProviderError
 import tech.yaxi.routex.models.ProviderErrorCode
 import tech.yaxi.routex.models.Response
 import tech.yaxi.routex.models.RoutexError
+import tech.yaxi.routex.models.Ticket
 import tech.yaxi.routex.models.TicketError
 import tech.yaxi.routex.models.TicketErrorCode
 import tech.yaxi.routex.models.UnexpectedError
@@ -72,6 +73,7 @@ class YaxiRepository(private val context: Context) {
 
     suspend fun initiateAuth(iban: String, mobileNumber: String, pin: String): String = withContext(Dispatchers.IO) {
         val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
+        prefs.set(AppPreferences.Keys.AUTH_TICKET_JWT, ticket.raw)
         val credentials = Credentials(connectionId = ConnectionId(CONNECTION_ID), userId = mobileNumber, password = pin)
         val accounts = listOf(AccountReference.iban(iban))
         Log.d(TAG, "initiateAuth: sending balances request to YAXI")
@@ -107,7 +109,9 @@ class YaxiRepository(private val context: Context) {
     suspend fun completeAuth() = withContext(Dispatchers.IO) {
         val contextJson = prefs.get(AppPreferences.Keys.AUTH_CONTEXT_JSON)
             ?: throw YaxiException("No pending auth — tap Connect C24 first")
-        val ticket = call("getting YAXI ticket") { ticketIssuer.balances() }
+        val ticketRaw = prefs.get(AppPreferences.Keys.AUTH_TICKET_JWT)
+            ?: throw YaxiException("No pending ticket — tap Connect C24 first")
+        val ticket = Ticket.Balances(ticketRaw)
         val confirmationContext = ConfirmationContext.fromJson(contextJson)
         val response = call("confirming C24 auth") { client.confirmBalances(ticket, confirmationContext) }
         when (response) {
@@ -116,6 +120,7 @@ class YaxiRepository(private val context: Context) {
                     ?: throw YaxiException("Auth completed but C24 returned no connection token")
                 prefs.set(AppPreferences.Keys.CONNECTION_DATA_JSON, connectionData.toJson())
                 prefs.clear(AppPreferences.Keys.AUTH_CONTEXT_JSON)
+                prefs.clear(AppPreferences.Keys.AUTH_TICKET_JWT)
                 Log.i(TAG, "C24 auth complete, connectionData saved")
             }
             else -> throw YaxiException("Unexpected response type after auth confirmation: ${response::class.simpleName}")

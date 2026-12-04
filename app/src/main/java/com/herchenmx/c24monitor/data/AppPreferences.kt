@@ -21,6 +21,7 @@ class AppPreferences(private val context: Context) {
         // C24 connection (after PSD2 auth)
         val CONNECTION_DATA_JSON = stringPreferencesKey("connection_data_json")
         val AUTH_CONTEXT_JSON = stringPreferencesKey("auth_context_json") // temp during PSD2 flow
+        val AUTH_TICKET_JWT = stringPreferencesKey("auth_ticket_jwt")     // temp during PSD2 flow
 
         // Poll results
         val LAST_BALANCE = stringPreferencesKey("last_balance")
@@ -57,6 +58,7 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit {
             it.remove(Keys.CONNECTION_DATA_JSON)
             it.remove(Keys.AUTH_CONTEXT_JSON)
+            it.remove(Keys.AUTH_TICKET_JWT)
             it.remove(Keys.LAST_BALANCE)
             it.remove(Keys.LAST_SUCCESSFUL_POLL_MS)
             it.remove(Keys.LAST_ERROR)
