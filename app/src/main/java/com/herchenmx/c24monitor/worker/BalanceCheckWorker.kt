@@ -24,6 +24,15 @@ class BalanceCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val prefs = AppPreferences(applicationContext)
 
+        val activeStart = prefs.get(AppPreferences.Keys.ACTIVE_HOURS_START) ?: 6
+        val activeEnd = prefs.get(AppPreferences.Keys.ACTIVE_HOURS_END) ?: 24
+        val currentHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val inActiveWindow = activeStart >= activeEnd || currentHour in activeStart until activeEnd
+        if (!inActiveWindow) {
+            Log.d(TAG, "Outside active hours ($activeStart:00–$activeEnd:00) — skipping poll")
+            return Result.success()
+        }
+
         val connectionDataJson = prefs.get(AppPreferences.Keys.CONNECTION_DATA_JSON)
         if (connectionDataJson == null) {
             Log.w(TAG, "No C24 connection — skipping poll")

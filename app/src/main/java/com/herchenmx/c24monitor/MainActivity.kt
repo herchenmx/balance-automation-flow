@@ -146,6 +146,22 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        binding.activeHoursStartSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) viewModel.setActiveHoursStart(progress)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) {}
+            override fun onStopTrackingTouch(sb: SeekBar) {}
+        })
+
+        binding.activeHoursEndSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) viewModel.setActiveHoursEnd(progress + 1)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) {}
+            override fun onStopTrackingTouch(sb: SeekBar) {}
+        })
+
         binding.connectButton.setOnClickListener {
             if (viewModel.isDialogPending.value) viewModel.confirmDialogAuth()
             else viewModel.startAuth()
@@ -273,6 +289,21 @@ class MainActivity : AppCompatActivity() {
         }
         binding.intervalLabel.text = getString(R.string.interval_label, state.intervalMinutes)
 
+        // Active hours
+        val startProgress = state.activeHoursStart.coerceIn(0, 23)
+        if (binding.activeHoursStartSeekbar.progress != startProgress) {
+            binding.activeHoursStartSeekbar.progress = startProgress
+        }
+        val endProgress = (state.activeHoursEnd - 1).coerceIn(0, 23)
+        if (binding.activeHoursEndSeekbar.progress != endProgress) {
+            binding.activeHoursEndSeekbar.progress = endProgress
+        }
+        binding.activeHoursLabel.text = getString(
+            R.string.label_active_hours,
+            formatHour(state.activeHoursStart),
+            formatHour(state.activeHoursEnd),
+        )
+
         // Phone number
         if (binding.phoneInput.text.toString() != state.phoneNumber) {
             binding.phoneInput.setText(state.phoneNumber)
@@ -293,6 +324,8 @@ class MainActivity : AppCompatActivity() {
             binding.pinInput.setText(state.pin)
         }
     }
+
+    private fun formatHour(hour: Int): String = String.format("%02d:00", hour % 24)
 
     private fun openCustomTab(url: String) {
         CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))

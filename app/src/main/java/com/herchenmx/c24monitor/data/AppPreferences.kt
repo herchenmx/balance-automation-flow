@@ -35,6 +35,8 @@ class AppPreferences(private val context: Context) {
         val POLLING_ENABLED = booleanPreferencesKey("polling_enabled")
         val C24_MOBILE_NUMBER = stringPreferencesKey("c24_mobile_number")
         val C24_PIN = stringPreferencesKey("c24_pin")
+        val ACTIVE_HOURS_START = intPreferencesKey("active_hours_start")
+        val ACTIVE_HOURS_END = intPreferencesKey("active_hours_end")
     }
 
     suspend fun <T> get(key: Preferences.Key<T>): T? =

@@ -24,6 +24,9 @@
     <string name="hint_mobile">C24 Mobilnummer (login phone number)</string>
     <string name="hint_pin">C24 PIN</string>
     <string name="interval_label">Poll every %d minutes</string>
+    <string name="label_active_hours">Active hours: %s – %s</string>
+    <string name="label_active_hours_from">From</string>
+    <string name="label_active_hours_until">Until</string>
     <string name="label_polling_enabled">Enable polling</string>
     <string name="btn_check_now">Check now</string>
 

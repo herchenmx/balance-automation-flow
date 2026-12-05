@@ -27,6 +27,8 @@ data class UiState(
     val iban: String = "",
     val mobileNumber: String = "",
     val pin: String = "",
+    val activeHoursStart: Int = 6,
+    val activeHoursEnd: Int = 24,
     val isLoading: Boolean = false,
     val pendingAuthUrl: String? = null,
     val toastMessage: String? = null,
@@ -60,16 +62,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val iban: String,
         val mobileNumber: String,
         val pin: String,
+        val activeHoursStart: Int = 6,
+        val activeHoursEnd: Int = 24,
     )
 
-    // Combine settings flows
+    // Combine settings flows (nested to stay within 5-flow combine limit)
     private val settingsFlow = combine(
-        prefs.observeWithDefault(AppPreferences.Keys.POLL_INTERVAL_MINUTES, 60),
-        prefs.observeWithDefault(AppPreferences.Keys.PHONE_NUMBER, ""),
-        prefs.observeWithDefault(AppPreferences.Keys.IBAN, ""),
-        prefs.observeWithDefault(AppPreferences.Keys.C24_MOBILE_NUMBER, ""),
-        prefs.observeWithDefault(AppPreferences.Keys.C24_PIN, ""),
-    ) { interval, phone, iban, mobile, pin -> SettingsState(interval, phone, iban, mobile, pin) }
+        combine(
+            prefs.observeWithDefault(AppPreferences.Keys.POLL_INTERVAL_MINUTES, 60),
+            prefs.observeWithDefault(AppPreferences.Keys.PHONE_NUMBER, ""),
+            prefs.observeWithDefault(AppPreferences.Keys.IBAN, ""),
+            prefs.observeWithDefault(AppPreferences.Keys.C24_MOBILE_NUMBER, ""),
+            prefs.observeWithDefault(AppPreferences.Keys.C24_PIN, ""),
+        ) { interval, phone, iban, mobile, pin -> SettingsState(interval, phone, iban, mobile, pin) },
+        prefs.observeWithDefault(AppPreferences.Keys.ACTIVE_HOURS_START, 6),
+        prefs.observeWithDefault(AppPreferences.Keys.ACTIVE_HOURS_END, 24),
+    ) { base, start, end -> base.copy(activeHoursStart = start, activeHoursEnd = end) }
 
     val uiState: StateFlow<UiState> = combine(
         prefsFlow,
@@ -94,6 +102,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             iban = settings.iban,
             mobileNumber = settings.mobileNumber,
             pin = settings.pin,
+            activeHoursStart = settings.activeHoursStart,
+            activeHoursEnd = settings.activeHoursEnd,
             isLoading = loading,
             pendingAuthUrl = authUrl,
             toastMessage = toast,
@@ -213,6 +223,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPin(pin: String) {
         viewModelScope.launch { prefs.set(AppPreferences.Keys.C24_PIN, pin) }
+    }
+
+    fun setActiveHoursStart(hour: Int) {
+        viewModelScope.launch { prefs.set(AppPreferences.Keys.ACTIVE_HOURS_START, hour.coerceIn(0, 23)) }
+    }
+
+    fun setActiveHoursEnd(hour: Int) {
+        viewModelScope.launch { prefs.set(AppPreferences.Keys.ACTIVE_HOURS_END, hour.coerceIn(1, 24)) }
     }
 
     fun checkNow() {
